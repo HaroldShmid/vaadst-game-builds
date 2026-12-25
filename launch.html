@@ -1,0 +1,80 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vaadst</title>
+<style>html,body,iframe,canvas{display:block;border:0;padding:0;margin:0;width:100%;height:100%;background:#080b0e;overflow:hidden}</style>
+<body><script>
+const [game,...options]=location.search.slice(1).split('&')
+const params=new URLSearchParams(options.join('&'))
+const version=params.get('v')
+const rev=version?'?v='+encodeURIComponent(version):''
+const pages='https://haroldshmid.github.io/vaadst-game-builds/'
+const onPages=location.origin===new URL(pages).origin
+const remote=location.hostname==='www.vaadst.com'&&params.has('edge')
+const base=remote?pages:'./'
+const origin=onPages&&!params.has('embedded')?location.origin:
+ location.hostname==='www.vaadst.com'||onPages?'https://vaadst.com':location.protocol+'//'+location.hostname+':'+(Number(location.port)-1)
+function notify(status,progress){parent.postMessage({game,status,progress},origin)}
+notify('connected')
+function fail(error){console.error(error);notify('error')}
+// Do not stop propagation. Both Unity and the nested HTML game need the original
+// keydown and keyup, including their physical codes and repeat flags.
+function gameKeys(target){
+ const handle=e=>{
+   if(e.code==='Escape'&&e.type==='keydown'&&!e.repeat)notify('escape')
+   if(!e.altKey&&!e.metaKey&&!e.ctrlKey&&/^F([1-9]|1[0-2])$/.test(e.code))e.preventDefault()
+ }
+ target.addEventListener('keydown',handle,true)
+ target.addEventListener('keyup',handle,true)
+}
+gameKeys(window)
+let focusGame=()=>window.focus()
+window.addEventListener('message',e=>{
+ if(e.origin===origin&&e.source===parent&&e.data==='focus-game')focusGame()
+})
+if(game==='bunker'){
+ const frame=document.createElement('iframe')
+ frame.title='Проходчик'
+ frame.allow='fullscreen; autoplay'
+ frame.onload=()=>{
+   gameKeys(frame.contentWindow)
+   focusGame=()=>frame.contentWindow.focus()
+   const doc=frame.contentDocument
+   const poll=setInterval(()=>{
+    const ui=doc.querySelector('#ui')
+    if(ui?.querySelector('.loading'))return
+    clearInterval(poll)
+    if(!ui||!doc.querySelector('canvas')||!ui.children.length)return fail('Ошибка загрузки')
+    notify('ready');frame.contentWindow.focus()
+   },200)
+ }
+ function openGame(src){
+  frame.src=src
+  document.body.append(frame)
+ }
+ if(remote){
+  // Keep saves in www.vaadst.com storage even when another CDN delivered the HTML.
+  fetch(base+'bunker/'+rev,{credentials:'omit',integrity:'sha256-wxdwNuR9a0Cys3HWdSev6xkvVNCB6ubQdALJSdlTwE0='}).then(async r=>{
+   if(!r.ok)throw Error('HTTP '+r.status)
+   const blob=await r.blob()
+   openGame(URL.createObjectURL(blob.slice(0,blob.size,'text/html;charset=utf-8')))
+  }).catch(fail)
+ }else openGame('./bunker/'+rev)
+}else if(game==='khvoya'){
+ const canvas=document.createElement('canvas')
+ canvas.id='unity-canvas';canvas.tabIndex=0
+ focusGame=()=>canvas.focus()
+ document.body.append(canvas)
+ const path=new URL(base+'khvoya/Build/KhvoyaWeb',location.href).href
+ const script=document.createElement('script')
+ if(remote){script.crossOrigin='anonymous';script.integrity='sha256-uTa8V6py15flaxuiiPeUXf4NJsPLkA7xQwJIGnWXk9c='}
+ script.src=path+'.loader.js'+rev
+ script.onerror=fail
+ script.onload=()=>createUnityInstance(canvas,{
+   dataUrl:path+'.data.unityweb'+rev,frameworkUrl:path+'.framework.js.unityweb'+rev,codeUrl:path+'.wasm.unityweb'+rev,
+   streamingAssetsUrl:base+'khvoya/StreamingAssets',companyName:'VaaT',productName:'Khvoya',productVersion:'1.0',
+   cacheControl:url=>version&&url.endsWith(rev)?'immutable':'must-revalidate',
+   devicePixelRatio:1,onQuit:()=>notify('exit')
+ },v=>notify('loading',Math.round(v*100))).then(()=>{notify('ready');canvas.focus()}).catch(fail)
+ document.body.append(script)
+}
+</script>
+

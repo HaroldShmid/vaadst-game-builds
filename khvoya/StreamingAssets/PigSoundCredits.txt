@@ -1,0 +1,17 @@
+KHVOYA – field recordings
+
+Grunt0 through Grunt4
+Domestic pig grunting, by NatalieMaynor (2011)
+https://commons.wikimedia.org/wiki/File:Domestic_pig_grunting.webm
+https://www.flickr.com/photos/nataliemaynor/6239037682/
+Creative Commons Attribution 2.0 (CC BY 2.0)
+https://creativecommons.org/licenses/by/2.0/
+Audio extracted from the video. Five mono excerpts with filtering, fades, resampling and level changes. Pitch and gain vary in the game.
+
+Piglet
+piglet-squeal-01, by Foleyhaven (2022)
+https://freesound.org/people/Foleyhaven/sounds/618483/
+https://commons.wikimedia.org/wiki/File:618483_foleyhaven_piglet-squeal-01.flac
+CC0 1.0
+https://creativecommons.org/publicdomain/zero/1.0/
+Mono excerpt with filtering, fades, resampling and level changes. Pitch and gain vary in the game.
