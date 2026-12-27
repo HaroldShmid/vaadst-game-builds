@@ -4,7 +4,7 @@
 <body><script>
 const [game,...options]=location.search.slice(1).split('&')
 const params=new URLSearchParams(options.join('&'))
-const version=params.get('v')
+const version=params.has('v')?'5528cf0f4b233dd7':''
 const rev=version?'?v='+encodeURIComponent(version):''
 const pages='https://haroldshmid.github.io/vaadst-game-builds/'
 const onPages=location.origin===new URL(pages).origin
@@ -15,6 +15,40 @@ const origin=onPages&&!params.has('embedded')?location.origin:
 function notify(status,progress){parent.postMessage({game,status,progress},origin)}
 notify('connected')
 function fail(error){console.error(error);notify('error')}
+// The original HTML writes nine AudioParam values in every render pass.
+// Older Web Audio implementations expose the corresponding vector setters.
+// Install only in the child realm and only for missing properties.
+function audioVectors(win){
+ const p=win.AudioListener?.prototype
+ if(!p)return
+ function vector(names,defaults,method){
+  if(names.some(name=>name in p)||typeof p[method]!=='function')return
+  const values=new WeakMap()
+  names.forEach((name,index)=>Object.defineProperty(p,name,{
+   configurable:true,
+   get(){
+    if(!values.has(this)){
+     const listener=this,xyz=defaults.slice()
+     let queued=false
+     values.set(listener,xyz.map((_,i)=>({
+      get value(){return xyz[i]},
+      set value(v){
+       if(!Number.isFinite(v)||xyz[i]===v)return
+       xyz[i]=v
+       if(queued)return
+       queued=true
+       // Commit complete position/orientation vectors once per frame.
+       queueMicrotask(()=>{queued=false;listener[method](...xyz)})
+      }
+     })))
+    }
+    return values.get(this)[index]
+   }
+  }))
+ }
+ vector(['positionX','positionY','positionZ'],[0,0,0],'setPosition')
+ vector(['forwardX','forwardY','forwardZ','upX','upY','upZ'],[0,0,-1,0,1,0],'setOrientation')
+}
 // Do not stop propagation. Both Unity and the nested HTML game need the original
 // keydown and keyup, including their physical codes and repeat flags.
 function gameKeys(target){
@@ -24,6 +58,33 @@ function gameKeys(target){
  }
  target.addEventListener('keydown',handle,true)
  target.addEventListener('keyup',handle,true)
+}
+// Unity can ask for capture after the menu click has already expired.
+// Keep the retry inside the game canvas and require a new real click.
+function unityPointer(canvas){
+ const lock=canvas.requestPointerLock?.bind(canvas)
+ if(!lock)return
+ let pending=false
+ const cancel=()=>{pending=false}
+ function denied(e){
+  if(!e||['NotAllowedError','SecurityError','WrongDocumentError'].includes(e.name)){
+   pending=!document.hidden&&!document.pointerLockElement
+  }else console.warn('Pointer lock',e)
+ }
+ canvas.requestPointerLock=(...args)=>{
+  if(document.pointerLockElement===canvas)return
+  try{return lock(...args)?.catch(denied)}catch(error){denied(error)}
+ }
+ document.addEventListener('pointerlockchange',cancel)
+ document.addEventListener('pointerlockerror',()=>denied())
+ document.addEventListener('visibilitychange',cancel)
+ window.addEventListener('keydown',e=>{if(e.code==='Escape')cancel()},true)
+ canvas.addEventListener('pointerdown',e=>{
+  if(pending&&e.isTrusted&&e.button===0&&e.pointerType==='mouse'){
+   cancel()
+   canvas.requestPointerLock()
+  }
+ },true)
 }
 gameKeys(window)
 let focusGame=()=>window.focus()
@@ -35,6 +96,7 @@ if(game==='bunker'){
  frame.title='Проходчик'
  frame.allow='fullscreen; autoplay'
  frame.onload=()=>{
+   audioVectors(frame.contentWindow)
    gameKeys(frame.contentWindow)
    focusGame=()=>frame.contentWindow.focus()
    const doc=frame.contentDocument
@@ -61,6 +123,7 @@ if(game==='bunker'){
 }else if(game==='khvoya'){
  const canvas=document.createElement('canvas')
  canvas.id='unity-canvas';canvas.tabIndex=0
+ unityPointer(canvas)
  focusGame=()=>canvas.focus()
  document.body.append(canvas)
  const path=new URL(base+'khvoya/Build/KhvoyaWeb',location.href).href
