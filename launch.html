@@ -4,7 +4,8 @@
 <body><script>
 const [game,...options]=location.search.slice(1).split('&')
 const params=new URLSearchParams(options.join('&'))
-const version=params.has('v')?'5528cf0f4b233dd7':''
+const house=game==='house4d'
+const version=params.has('v')?(house?'34aa3e11f8bbec03':'5528cf0f4b233dd7'):''
 const rev=version?'?v='+encodeURIComponent(version):''
 const pages='https://haroldshmid.github.io/vaadst-game-builds/'
 const onPages=location.origin===new URL(pages).origin
@@ -91,20 +92,21 @@ let focusGame=()=>window.focus()
 window.addEventListener('message',e=>{
  if(e.origin===origin&&e.source===parent&&e.data==='focus-game')focusGame()
 })
-if(game==='bunker'){
+if(game==='bunker'||house){
  const frame=document.createElement('iframe')
- frame.title='Проходчик'
+ const resource=game+'/'+rev
+ frame.title=house?'Дом, которого нет':'Проходчик'
  frame.allow='fullscreen; autoplay'
  frame.onload=()=>{
-   audioVectors(frame.contentWindow)
+   if(!house)audioVectors(frame.contentWindow)
    gameKeys(frame.contentWindow)
    focusGame=()=>frame.contentWindow.focus()
    const doc=frame.contentDocument
    const poll=setInterval(()=>{
-    const ui=doc.querySelector('#ui')
-    if(ui?.querySelector('.loading'))return
+    const ui=doc?.querySelector(house?'#start':'#ui')
+    if(!house&&ui?.querySelector('.loading'))return
     clearInterval(poll)
-    if(!ui||!doc.querySelector('canvas')||!ui.children.length)return fail('Ошибка загрузки')
+    if(!ui||!doc.querySelector('canvas')||(!house&&!ui.children.length))return fail('Ошибка загрузки')
     notify('ready');frame.contentWindow.focus()
    },200)
  }
@@ -114,12 +116,12 @@ if(game==='bunker'){
  }
  if(remote){
   // Keep saves in www.vaadst.com storage even when another CDN delivered the HTML.
-  fetch(base+'bunker/'+rev,{credentials:'omit',integrity:'sha256-wxdwNuR9a0Cys3HWdSev6xkvVNCB6ubQdALJSdlTwE0='}).then(async r=>{
+  fetch(base+resource,{credentials:'omit',integrity:house?'sha256-NKo+Efi77API9ubwtLFk2FLx22+WLZdIUHpkOw9FxzY=':'sha256-wxdwNuR9a0Cys3HWdSev6xkvVNCB6ubQdALJSdlTwE0='}).then(async r=>{
    if(!r.ok)throw Error('HTTP '+r.status)
    const blob=await r.blob()
    openGame(URL.createObjectURL(blob.slice(0,blob.size,'text/html;charset=utf-8')))
   }).catch(fail)
- }else openGame('./bunker/'+rev)
+ }else openGame('./'+resource)
 }else if(game==='khvoya'){
  const canvas=document.createElement('canvas')
  canvas.id='unity-canvas';canvas.tabIndex=0
